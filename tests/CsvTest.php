@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Ecommit\CsvTableGenerator\Tests;
 
 use Ecommit\CsvTableGenerator\Csv;
+use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\TestCase;
 
 class CsvTest extends TestCase
@@ -267,9 +268,7 @@ class CsvTest extends TestCase
         return $csv;
     }
 
-    /**
-     * @depends testGetTotalLines
-     */
+    #[Depends('testGetTotalLines')]
     public function testGetTotalLinesAfterWrite(Csv $csv): Csv
     {
         $csv->write(['a a', 'bb']);
@@ -281,9 +280,7 @@ class CsvTest extends TestCase
         return $csv;
     }
 
-    /**
-     * @depends testGetTotalLinesAfterWrite
-     */
+    #[Depends('testGetTotalLinesAfterWrite')]
     public function testGetTotalLinesAfterWriteInSecondFile(Csv $csv): void
     {
         $csv->write(['gg', 'hh']);
@@ -305,9 +302,7 @@ class CsvTest extends TestCase
         return $csv;
     }
 
-    /**
-     * @depends testGetTotalLinesWithHeader
-     */
+    #[Depends('testGetTotalLinesWithHeader')]
     public function testGetTotalLinesWithHeaderAfterWrite(Csv $csv): Csv
     {
         $csv->write(['a a', 'bb']);
@@ -319,9 +314,7 @@ class CsvTest extends TestCase
         return $csv;
     }
 
-    /**
-     * @depends testGetTotalLinesWithHeaderAfterWrite
-     */
+    #[Depends('testGetTotalLinesWithHeaderAfterWrite')]
     public function testGetTotalLinesWithHeaderAfterWriteInSecondFile(Csv $csv): void
     {
         $csv->write(['gg', 'hh']);
@@ -345,9 +338,7 @@ class CsvTest extends TestCase
         return $csv;
     }
 
-    /**
-     * @depends testGetCurrentPathname
-     */
+    #[Depends('testGetCurrentPathname')]
     public function testGetCurrentPathnameSecondFile(Csv $csv): void
     {
         $csv->write(['gg', 'hh']);
