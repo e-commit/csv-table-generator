@@ -9,8 +9,11 @@ Create a CSV file with PHP array.
 To install csv-table-generator with Composer just run :
 
 ```bash
-$ composer require ecommit/csv-table-generator
+$ composer require e-commit/csv-table-generator
 ```
+
+> **_NOTE:_** Before version 2.1.0, this package was named `ecommit/csv-table-generator` (same code and PHP namespace):
+> replace it with `e-commit/csv-table-generator` in your `composer.json`.
 
 
 

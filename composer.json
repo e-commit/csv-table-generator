@@ -1,5 +1,5 @@
 {
-    "name": "ecommit/csv-table-generator",
+    "name": "e-commit/csv-table-generator",
     "description": "Create a CSV file with PHP array.",
     "keywords": ["csv", "array", "table"],
     "type": "library",
@@ -19,6 +19,9 @@
     "require": {
         "php": "^8.2",
         "symfony/options-resolver": "^7.4|^8.1"
+    },
+    "replace": {
+        "ecommit/csv-table-generator": "self.version"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.88",
