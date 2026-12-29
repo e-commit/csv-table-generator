@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Ecommit\CsvTableGenerator\Tests;
 
 use Ecommit\CsvTableGenerator\Csv;
-use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\TestCase;
 
 class CsvTest extends TestCase
@@ -23,8 +22,8 @@ class CsvTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/test-csv';
-        $this->deleteDir();
+        // Unique folder: no conflict between two runs at the same time
+        $this->path = sys_get_temp_dir().'/csv-table-generator-'.bin2hex(random_bytes(4));
         mkdir($this->path);
     }
 
@@ -305,93 +304,79 @@ class CsvTest extends TestCase
         $this->ignoreWarnings(static fn () => $csv->write(['cc', 'dd']));
     }
 
-    public function testGetTotalLines(): Csv
+    public function testGetTotalLines(): void
     {
         $csv = $this->createCsv([
             'max_lines' => 3,
         ]);
-
         $this->assertSame(0, $csv->getTotalLines());
 
-        return $csv;
-    }
-
-    #[Depends('testGetTotalLines')]
-    public function testGetTotalLinesAfterWrite(Csv $csv): Csv
-    {
         $csv->write(['a a', 'bb']);
         $csv->write(['cc', 'dd']);
         $csv->write(['ee', 'ff']);
-
         $this->assertSame(3, $csv->getTotalLines());
 
-        return $csv;
-    }
-
-    #[Depends('testGetTotalLinesAfterWrite')]
-    public function testGetTotalLinesAfterWriteInSecondFile(Csv $csv): void
-    {
-        $csv->write(['gg', 'hh']);
+        $csv->write(['gg', 'hh']); // Second file
         $csv->write(['ii', 'jj']);
         $csv->close();
-
         $this->assertSame(5, $csv->getTotalLines());
+
+        $this->assertCsvFile('my-csv.csv', [
+            '"a a",bb',
+            'cc,dd',
+            'ee,ff',
+        ]);
+        $this->assertCsvFile('my-csv-2.csv', [
+            'gg,hh',
+            'ii,jj',
+        ]);
     }
 
-    public function testGetTotalLinesWithHeader(): Csv
+    public function testGetTotalLinesWithHeader(): void
     {
         $csv = $this->createCsv([
             'max_lines' => 3,
             'header' => ['col1', 'col2'],
         ]);
-
         $this->assertSame(0, $csv->getTotalLines());
 
-        return $csv;
-    }
-
-    #[Depends('testGetTotalLinesWithHeader')]
-    public function testGetTotalLinesWithHeaderAfterWrite(Csv $csv): Csv
-    {
         $csv->write(['a a', 'bb']);
         $csv->write(['cc', 'dd']);
         $csv->write(['ee', 'ff']);
-
         $this->assertSame(3, $csv->getTotalLines());
 
-        return $csv;
-    }
-
-    #[Depends('testGetTotalLinesWithHeaderAfterWrite')]
-    public function testGetTotalLinesWithHeaderAfterWriteInSecondFile(Csv $csv): void
-    {
-        $csv->write(['gg', 'hh']);
+        $csv->write(['gg', 'hh']); // Second file
         $csv->write(['ii', 'jj']);
         $csv->close();
-
         $this->assertSame(5, $csv->getTotalLines());
+
+        $this->assertCsvFile('my-csv.csv', [
+            'col1,col2',
+            '"a a",bb',
+            'cc,dd',
+            'ee,ff',
+        ]);
+        $this->assertCsvFile('my-csv-2.csv', [
+            'col1,col2',
+            'gg,hh',
+            'ii,jj',
+        ]);
     }
 
-    public function testGetCurrentPathname(): Csv
+    public function testGetCurrentPathname(): void
     {
         $csv = $this->createCsv([
             'max_lines' => 3,
         ]);
+        $this->assertSame($this->path.'/my-csv.csv', $csv->getCurrentPathname());
+
         $csv->write(['a a', 'bb']);
         $csv->write(['cc', 'dd']);
         $csv->write(['ee', 'ff']);
-
         $this->assertSame($this->path.'/my-csv.csv', $csv->getCurrentPathname());
 
-        return $csv;
-    }
-
-    #[Depends('testGetCurrentPathname')]
-    public function testGetCurrentPathnameSecondFile(Csv $csv): void
-    {
-        $csv->write(['gg', 'hh']);
+        $csv->write(['gg', 'hh']); // Second file
         $csv->write(['ii', 'jj']);
-
         $this->assertSame($this->path.'/my-csv-2.csv', $csv->getCurrentPathname());
 
         $csv->close();
