@@ -2,11 +2,11 @@
 
 Create a CSV file with PHP array.
 
-![Tests](https://github.com/e-commit/csv-table-generator/workflows/Tests/badge.svg)
+![Tests](https://github.com/e-commit/csv-table-generator/actions/workflows/tests.yml/badge.svg)
 
 ## Installation ##
 
-To install csv-table-generator with Composer just run :
+To install csv-table-generator with Composer just run:
 
 ```bash
 $ composer require e-commit/csv-table-generator
@@ -22,19 +22,19 @@ $ composer require e-commit/csv-table-generator
 ```php
 use Ecommit\CsvTableGenerator\Csv;
 
-$csv = new Csv('/home/test', 'myfilename', array(
-    'header' => array(
+$csv = new Csv('/home/test', 'myfilename', [
+    'header' => [
         'Column A',
         'Column B',
-    ),
-));
+    ],
+]);
 
-$csv->write(array('Hello', 'world')); //Add line
-$csv->write(array('Test1', 'Test2')); //Add line
+$csv->write(['Hello', 'world']); // Add line
+$csv->write(['Test1', 'Test2']); // Add line
 $csv->close();
 ```
 
-/home/test/myfilename.csv is generated :
+/home/test/myfilename.csv is generated:
 
 ```
 "Column A","Column B"
@@ -42,22 +42,42 @@ Hello,world
 Test1,Test2
 ```
 
-**Constructor arguments :**
+If the file already exists, it is overwritten.
 
-* **String $pathDir** : Path folder (when CSV file is generated) **Required**
-* **String $filename** : Filename (without path folder and extension) **Required**
-* **Array $options** : Options. See below
+**Constructor arguments:**
 
-**Availabled options :**
+* **string $pathDir**: Folder where the CSV file is generated. It must exist and be writable. **Required**
+* **string $filename**: Filename (without folder and extension). **Required**
+* **array $options**: Options. See below
 
-* **header** (array) : Header array. If empty, no header. **Default: array()**
-* **max_lines** (null | int) : Max lines per CSV file. If lines > max_lines, many files are generated. **Default: null**
-* **delimiter** (string) : CSV delimiter. **Default: ,**
-* **enclosure** (string) : CSV enclosure. **Default: "**
-* **eol** (string - Csv::EOL_ constants) : EOF(End Of Line) character. See **Csv::EOL_** constants. **Default: Csv::EOL_LF**
-* **escape** : CSV escape. **Default: \\**
-* **add_utf8_bom** (bool) : Add or not UTF8 bom. **Default: false**
+**Available options:**
+
+* **header** (null | array): Header line. If `null` or empty, no header is written. **Default: `null`**
+* **max_lines** (null | int): Maximum number of lines (header excluded) per CSV file. If `null`, no limit.
+  See [Split into several files](#split-into-several-files). **Default: `null`**
+* **delimiter** (string): Field delimiter (one character). **Default: `,`**
+* **enclosure** (string): Field enclosure (one character). **Default: `"`**
+* **eol** (string): EOL (End Of Line) characters: `Csv::EOL_LF` (`\n`) or `Csv::EOL_CRLF` (`\r\n`). **Default: `Csv::EOL_LF`**
+* **escape** (string): Escape character (one character), or an empty string to disable it. With an empty string, the
+  file complies with RFC 4180: an enclosure character is only escaped by doubling it. **Default: `''` (empty string)**.
+* **add_utf8_bom** (bool): Add a UTF-8 BOM at the beginning of each file. **Default: `false`**
+
+**Methods:**
+
+* **write(array $data): void**: Adds a line.
+* **close(): void**: Closes the current file. Call it once all lines are written.
+* **getTotalLines(): int**: Number of lines written in all files (headers excluded).
+* **getCurrentPathname(): ?string**: Path of the current file.
+
+## Split into several files ##
+
+With the `max_lines` option, when the current file contains `max_lines` lines, the next line is written in a new file:
+`myfilename.csv`, then `myfilename-2.csv`, `myfilename-3.csv`, etc. Each file begins with the UTF-8 BOM and the header
+(if these options are used). A new file is created only when a line is written in it: there is no empty file.
+
+Files are not deleted beforehand: if a previous generation created more files (for example `myfilename-2.csv`), they
+are kept.
 
 ## License ##
 
-This librairy is under the MIT license. See the complete license in *LICENSE* file.
+This library is under the MIT license. See the complete license in the *LICENSE* file.
