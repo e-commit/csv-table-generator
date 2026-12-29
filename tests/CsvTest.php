@@ -257,6 +257,30 @@ class CsvTest extends TestCase
         $csv->write(['cc', 'dd']);
     }
 
+    public function testWithClosedFullFile(): void
+    {
+        $csv = $this->createCsv([
+            'max_lines' => 2,
+        ]);
+        $csv->write(['a a', 'bb']);
+        $csv->write(['cc', 'dd']);
+        $csv->close();
+
+        $exception = null;
+        try {
+            $csv->write(['ee', 'ff']);
+        } catch (\Exception $exception) {
+        }
+
+        $this->assertInstanceOf(\Exception::class, $exception, 'An exception must be thrown');
+        $this->assertSame('Handle does not exist. File my-csv', $exception->getMessage());
+        $this->assertFileDoesNotExist($this->path.'/my-csv-2.csv');
+        $this->assertCsvFile('my-csv.csv', [
+            '"a a",bb',
+            'cc,dd',
+        ]);
+    }
+
     public function testWithOpeningError(): void
     {
         mkdir($this->path.'/my-csv.csv'); // fopen() cannot open a folder

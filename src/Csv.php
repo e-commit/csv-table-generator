@@ -176,8 +176,8 @@ class Csv
      */
     public function write(array $data): void
     {
-        // New file
-        if (null !== $this->maxLines && $this->maxLines == $this->lines) {
+        // New file (not after close(): the exception below must be thrown)
+        if (null !== $this->maxLines && $this->maxLines == $this->lines && \is_resource($this->handle)) {
             $this->newFile();
         }
 
