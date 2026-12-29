@@ -16,6 +16,9 @@ namespace Ecommit\CsvTableGenerator\Tests;
 use Ecommit\CsvTableGenerator\Csv;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @phpstan-import-type Options from Csv
+ */
 class CsvTest extends TestCase
 {
     protected string $path;
@@ -383,7 +386,7 @@ class CsvTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $options
+     * @param Options $options
      */
     protected function createCsv(array $options = []): Csv
     {
