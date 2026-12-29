@@ -135,11 +135,11 @@ class Csv
         $this->currentPathname = $this->pathDir.'/'.$filename.'.csv';
         $this->handle = fopen($this->currentPathname, 'wb'); // Binary is forced. EOL = "\n"
         if (false === $this->handle) {
-            throw new \Exception(\sprintf('Error during the opening of the %s file', $this->filename));
+            throw new \Exception(\sprintf('Error during the opening of the %s file', $this->currentPathname));
         }
         if ($this->addUtf8Bom) {
             if (false === fwrite($this->handle, \chr(0xEF).\chr(0xBB).\chr(0xBF))) {
-                throw new \Exception(\sprintf('Error during the UTF8-BOM writing in %s file', $this->filename));
+                throw new \Exception(\sprintf('Error during the UTF8-BOM writing in %s file', $this->currentPathname));
             }
         }
         if (null !== $this->header && \count($this->header) > 0) {
@@ -188,7 +188,7 @@ class Csv
         }
         $result = fputcsv($this->handle, $data, $this->delimiter, $this->enclosure, $this->escape, $eol);
         if (false === $result) {
-            throw new \Exception(\sprintf('Error during the writing in %s file', $this->filename));
+            throw new \Exception(\sprintf('Error during the writing in %s file', $this->currentPathname));
         }
 
         ++$this->lines;

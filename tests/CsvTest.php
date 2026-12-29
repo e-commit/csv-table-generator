@@ -42,7 +42,7 @@ class CsvTest extends TestCase
         $files = glob($this->path.'/*');
         if ($files) {
             foreach ($files as $file) {
-                is_dir($file) ? $this->deleteDir() : unlink($file);
+                is_dir($file) ? rmdir($file) : unlink($file);
             }
         }
 
@@ -257,6 +257,30 @@ class CsvTest extends TestCase
         $csv->write(['cc', 'dd']);
     }
 
+    public function testWithOpeningError(): void
+    {
+        mkdir($this->path.'/my-csv.csv'); // fopen() cannot open a folder
+
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Error during the opening of the '.$this->path.'/my-csv.csv file');
+
+        $this->ignoreWarnings(fn () => $this->createCsv());
+    }
+
+    public function testWithOpeningErrorInSecondFile(): void
+    {
+        mkdir($this->path.'/my-csv-2.csv'); // fopen() cannot open a folder
+
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Error during the opening of the '.$this->path.'/my-csv-2.csv file');
+
+        $csv = $this->createCsv([
+            'max_lines' => 1,
+        ]);
+        $csv->write(['a a', 'bb']);
+        $this->ignoreWarnings(static fn () => $csv->write(['cc', 'dd']));
+    }
+
     public function testGetTotalLines(): Csv
     {
         $csv = $this->createCsv([
@@ -355,6 +379,19 @@ class CsvTest extends TestCase
     protected function createCsv(array $options = []): Csv
     {
         return new Csv($this->path, 'my-csv', $options);
+    }
+
+    /**
+     * Calls the callback without the warning of fopen().
+     */
+    protected function ignoreWarnings(callable $callback): void
+    {
+        set_error_handler(static fn (): bool => true, \E_WARNING);
+        try {
+            $callback();
+        } finally {
+            restore_error_handler();
+        }
     }
 
     /**
