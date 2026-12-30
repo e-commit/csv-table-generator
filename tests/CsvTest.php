@@ -22,6 +22,7 @@ use Ecommit\CsvTableGenerator\Tests\Fixtures\IntBackedEnum;
 use Ecommit\CsvTableGenerator\Tests\Fixtures\PureEnum;
 use Ecommit\CsvTableGenerator\Tests\Fixtures\StringBackedEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -154,6 +155,55 @@ class CsvTest extends TestCase
             'col1,col2',
             'gg,hh',
         ]);
+    }
+
+    #[DataProvider('getMaxLinesLowerThanOne')]
+    #[IgnoreDeprecations]
+    public function testWithMaxLinesOptionLowerThanOne(int $maxLines): void
+    {
+        $this->expectUserDeprecationMessage('Since e-commit/csv-table-generator 2.2: Passing a value lower than 1 to the "max_lines" option is deprecated, pass null for no limit.');
+
+        $csv = $this->createCsv([
+            'max_lines' => $maxLines,
+        ]);
+        $csv->write(['a a', 'bb']);
+        $csv->write(['cc', 'dd']);
+        $csv->close();
+
+        // Same behavior as before: no limit
+        $this->assertCsvFile('my-csv.csv', [
+            '"a a",bb',
+            'cc,dd',
+        ]);
+        $this->assertFileDoesNotExist($this->path.'/my-csv-2.csv');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function getMaxLinesLowerThanOne(): iterable
+    {
+        yield 'zero' => [0];
+        yield 'negative' => [-1];
+    }
+
+    #[DataProvider('getValidMaxLines')]
+    public function testWithValidMaxLinesOptionWithoutDeprecation(?int $maxLines): void
+    {
+        $deprecations = $this->collectDeprecations(fn () => $this->createCsv([
+            'max_lines' => $maxLines,
+        ]));
+
+        $this->assertSame([], $deprecations);
+    }
+
+    /**
+     * @return iterable<string, array{?int}>
+     */
+    public static function getValidMaxLines(): iterable
+    {
+        yield 'null' => [null];
+        yield 'five' => [5];
     }
 
     public function testWithDelimiterOption(): void
@@ -749,6 +799,26 @@ class CsvTest extends TestCase
     protected function createCsv(array $options = []): Csv
     {
         return new Csv($this->path, 'my-csv', $options);
+    }
+
+    /**
+     * @return list<string> Messages of the deprecations triggered by the callback
+     */
+    protected function collectDeprecations(callable $callback): array
+    {
+        $deprecations = [];
+        set_error_handler(static function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, \E_USER_DEPRECATED);
+        try {
+            $callback();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $deprecations;
     }
 
     /**

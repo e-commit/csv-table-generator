@@ -117,6 +117,13 @@ class Csv
         ]);
         $resolver->setAllowedTypes('header', ['null', 'array']);
         $resolver->setAllowedTypes('max_lines', ['null', 'int']);
+        // @legacy 2.x: max_lines lower than 1
+        $resolver->setDeprecated(
+            'max_lines',
+            'e-commit/csv-table-generator',
+            '2.2',
+            static fn (\Symfony\Component\OptionsResolver\Options $options, ?int $value): string => (null !== $value && $value < 1) ? 'Passing a value lower than 1 to the "max_lines" option is deprecated, pass null for no limit.' : ''
+        );
         $resolver->setAllowedTypes('delimiter', 'string');
         $resolver->setAllowedTypes('enclosure', 'string');
         $resolver->setAllowedValues('eol', [self::EOL_LF, self::EOL_CRLF]);
@@ -150,6 +157,8 @@ class Csv
         $this->pathDir = $realPath;
         $this->filename = $filename;
         $this->header = $options['header'];
+        // @legacy 2.x: max_lines lower than 1 means no limit (0 because of empty(), a negative value because it is never
+        // equal to the number of lines)
         if (empty($options['max_lines'])) {
             $this->maxLines = null;
         } else {
