@@ -55,11 +55,14 @@ If the file already exists, it is overwritten.
 * **header** (null | array): Header line. If `null` or empty, no header is written. **Default: `null`**
 * **max_lines** (null | int): Maximum number of lines (header excluded) per CSV file. If `null`, no limit.
   See [Split into several files](#split-into-several-files). **Default: `null`**
-* **delimiter** (string): Field delimiter (one character). **Default: `,`**
-* **enclosure** (string): Field enclosure (one character). **Default: `"`**
+* **delimiter** (string): Field delimiter (exactly one single-byte character, so `§` is not allowed). **Default: `,`**
+* **enclosure** (string): Field enclosure (exactly one single-byte character). **Default: `"`**
 * **eol** (string): EOL (End Of Line) characters: `Csv::EOL_LF` (`\n`) or `Csv::EOL_CRLF` (`\r\n`). **Default: `Csv::EOL_LF`**
-* **escape** (string): Escape character (one character), or an empty string to disable it. With an empty string, the
-  file complies with RFC 4180: an enclosure character is only escaped by doubling it. **Default: `''` (empty string)**.
+* **escape** (string): Escape character (one single-byte character), or an empty string to disable it. With an empty
+  string, the file complies with RFC 4180: an enclosure character is only escaped by doubling it.
+  **Default: `''` (empty string)**.
+
+An invalid option throws an exception in the constructor.
 * **add_utf8_bom** (bool): Add a UTF-8 BOM at the beginning of each file. **Default: `false`**
 
 **Methods:**

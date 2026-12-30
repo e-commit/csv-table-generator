@@ -92,6 +92,14 @@ class Csv
         $resolver->setAllowedValues('eol', [self::EOL_LF, self::EOL_CRLF]);
         $resolver->setAllowedTypes('escape', 'string');
         $resolver->setAllowedTypes('add_utf8_bom', 'bool');
+        // fputcsv() only accepts one byte (and an empty escape). $value[1] exists if there is more than one byte
+        // (mb_strlen() would count "§" as one character)
+        $resolver->setAllowedValues('delimiter', static fn (string $value): bool => '' !== $value && !isset($value[1]));
+        $resolver->setInfo('delimiter', 'It must be exactly one single-byte character');
+        $resolver->setAllowedValues('enclosure', static fn (string $value): bool => '' !== $value && !isset($value[1]));
+        $resolver->setInfo('enclosure', 'It must be exactly one single-byte character');
+        $resolver->setAllowedValues('escape', static fn (string $value): bool => !isset($value[1]));
+        $resolver->setInfo('escape', 'It must be an empty string or one single-byte character');
         $this->configureOptions($resolver);
         /** @var ResolvedOptions $options */
         $options = $resolver->resolve($options);

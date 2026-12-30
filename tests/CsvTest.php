@@ -19,6 +19,7 @@ use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
 
 /**
  * @phpstan-import-type Options from Csv
@@ -242,6 +243,37 @@ class CsvTest extends TestCase
             '"a a",bb',
             'cc,dd',
         ], false, \chr(0xEF).\chr(0xBB).\chr(0xBF));
+    }
+
+    /**
+     * @param Options $options
+     */
+    #[DataProvider('getInvalidCharacterOptions')]
+    public function testWithInvalidCharacterOption(array $options, string $expectedMessage): void
+    {
+        // The exception is thrown by the constructor, before any writing
+        $this->expectException(InvalidOptionsException::class);
+        $this->expectExceptionMessage($expectedMessage);
+
+        $this->createCsv($options);
+    }
+
+    /**
+     * @return iterable<string, array{Options, string}>
+     */
+    public static function getInvalidCharacterOptions(): iterable
+    {
+        $oneCharacter = 'Info: It must be exactly one single-byte character.';
+        $escape = 'Info: It must be an empty string or one single-byte character.';
+
+        yield 'empty delimiter' => [['delimiter' => ''], 'The option "delimiter" with value "" is invalid. '.$oneCharacter];
+        yield 'two delimiters' => [['delimiter' => ';;'], 'The option "delimiter" with value ";;" is invalid. '.$oneCharacter];
+        yield 'multibyte delimiter' => [['delimiter' => '§'], 'The option "delimiter" with value "§" is invalid. '.$oneCharacter];
+        yield 'empty enclosure' => [['enclosure' => ''], 'The option "enclosure" with value "" is invalid. '.$oneCharacter];
+        yield 'two enclosures' => [['enclosure' => ';;'], 'The option "enclosure" with value ";;" is invalid. '.$oneCharacter];
+        yield 'multibyte enclosure' => [['enclosure' => '§'], 'The option "enclosure" with value "§" is invalid. '.$oneCharacter];
+        yield 'two escapes' => [['escape' => '@@'], 'The option "escape" with value "@@" is invalid. '.$escape];
+        yield 'multibyte escape' => [['escape' => '§'], 'The option "escape" with value "§" is invalid. '.$escape];
     }
 
     public function testWithFakePath(): void
