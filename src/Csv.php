@@ -26,6 +26,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     eol?: self::EOL_*,
  *     escape?: string,
  *     add_utf8_bom?: bool,
+ *     ...
  * }
  * @phpstan-type ResolvedOptions array{
  *     header: ?array<?string>,
@@ -35,7 +36,8 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     eol: self::EOL_*,
  *     escape: string,
  *     add_utf8_bom: bool,
- *  }
+ *     ...
+ * }
  */
 class Csv
 {
@@ -65,6 +67,13 @@ class Csv
     protected int $lines = 0;
     protected int $totalLines = 0;
     protected bool $addUtf8Bom = false;
+
+    /**
+     * Resolved options, including the options of the child classes (null before the resolution).
+     *
+     * @var array<string, mixed>|null
+     */
+    private ?array $resolvedOptions = null;
 
     /**
      * Constructor.
@@ -103,6 +112,7 @@ class Csv
         $this->configureOptions($resolver);
         /** @var ResolvedOptions $options */
         $options = $resolver->resolve($options);
+        $this->resolvedOptions = $options;
 
         // Test folder
         $realPath = realpath($pathDir);
@@ -218,6 +228,30 @@ class Csv
         return $this->currentPathname;
     }
 
+    /**
+     * Gets the resolved value of an option. A child class can read its own options (see configureOptions()).
+     *
+     * @throws LogicException If the options are not resolved yet (for example, in configureOptions()) or if the option
+     *                        does not exist
+     */
+    protected function getOption(string $name): mixed
+    {
+        if (null === $this->resolvedOptions) {
+            throw new LogicException('The options are not resolved yet: getOption() cannot be called from configureOptions()');
+        }
+        if (!\array_key_exists($name, $this->resolvedOptions)) {
+            $names = array_keys($this->resolvedOptions);
+            sort($names);
+
+            throw new LogicException(\sprintf('The option "%s" does not exist. Defined options are: "%s"', $name, implode('", "', $names)));
+        }
+
+        return $this->resolvedOptions[$name];
+    }
+
+    /**
+     * Child classes can add their own options. Their values are read with getOption().
+     */
     protected function configureOptions(OptionsResolver $resolver): void
     {
     }

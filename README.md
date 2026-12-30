@@ -81,6 +81,36 @@ With the `max_lines` option, when the current file contains `max_lines` lines, t
 Files are not deleted beforehand: if a previous generation created more files (for example `myfilename-2.csv`), they
 are kept.
 
+## Custom options ##
+
+A child class can add its own options in `configureOptions()`, and read their values with `getOption()`:
+
+```php
+use Ecommit\CsvTableGenerator\Csv;
+use Symfony\Component\OptionsResolver\OptionsResolver;
+
+class PriceCsv extends Csv
+{
+    public function writePrice(string $product, float $price): void
+    {
+        $this->write([$product, $price, $this->getOption('currency')]);
+    }
+
+    protected function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefault('currency', 'EUR');
+        $resolver->setAllowedTypes('currency', 'string');
+    }
+}
+
+$csv = new PriceCsv('/home/test', 'prices', ['currency' => 'USD']);
+$csv->writePrice('Book', 12.5); // Book,12.5,USD
+$csv->close();
+```
+
+`getOption()` also returns the options of `Csv` (for example `getOption('delimiter')`). It cannot be called from
+`configureOptions()`, because the options are not resolved yet.
+
 ## Exceptions ##
 
 The exceptions of the library implement `Ecommit\CsvTableGenerator\Exception\ExceptionInterface` and extend
@@ -88,8 +118,8 @@ The exceptions of the library implement `Ecommit\CsvTableGenerator\Exception\Exc
 
 * `Ecommit\CsvTableGenerator\Exception\RuntimeException`: the folder does not exist or is not writable, or the opening
   of a file, the writing of the UTF-8 BOM or the writing of a line fails.
-* `Ecommit\CsvTableGenerator\Exception\LogicException`: a line is written after `close()`, or a child class opens a
-  file while the current file is still open.
+* `Ecommit\CsvTableGenerator\Exception\LogicException`: a line is written after `close()`, a child class opens a file
+  while the current file is still open, or `getOption()` is called from `configureOptions()` or with an unknown option.
 
 Invalid options throw the exceptions of the Symfony OptionsResolver component (for example
 `Symfony\Component\OptionsResolver\Exception\InvalidOptionsException`).

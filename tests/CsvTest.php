@@ -17,9 +17,11 @@ use Ecommit\CsvTableGenerator\Csv;
 use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
+use Ecommit\CsvTableGenerator\Tests\Fixtures\ChildCsv;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
  * @phpstan-import-type Options from Csv
@@ -478,6 +480,58 @@ class CsvTest extends TestCase
         $this->assertSame($this->path.'/my-csv-2.csv', $csv->getCurrentPathname());
 
         $csv->close();
+    }
+
+    public function testGetOptionInChildClass(): void
+    {
+        $csv = new ChildCsv($this->path, 'my-csv', [
+            'header' => ['Price', 'Currency'],
+            'currency' => 'USD',
+        ]);
+        $csv->writePrice(10.5);
+        $csv->close();
+
+        $this->assertSame('USD', $csv->currencyInOpen, 'The options must be readable in open()');
+        $this->assertSame('USD', $csv->readOption('currency'));
+        $this->assertSame(',', $csv->readOption('delimiter'), 'The options of Csv must be readable');
+        $this->assertCsvFile('my-csv.csv', [
+            'Price,Currency',
+            '10.5,USD',
+        ]);
+    }
+
+    public function testGetOptionInChildClassWithDefaultValue(): void
+    {
+        $csv = new ChildCsv($this->path, 'my-csv');
+        $csv->writePrice(10.5);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            '10.5,EUR',
+        ]);
+    }
+
+    public function testGetUnknownOption(): void
+    {
+        $csv = new ChildCsv($this->path, 'my-csv');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "delimiter", "enclosure", "eol", "escape", "header", "max_lines"');
+
+        $csv->readOption('foo');
+    }
+
+    public function testGetOptionInConfigureOptions(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The options are not resolved yet: getOption() cannot be called from configureOptions()');
+
+        new class($this->path, 'my-csv') extends Csv {
+            protected function configureOptions(OptionsResolver $resolver): void
+            {
+                $this->getOption('delimiter');
+            }
+        };
     }
 
     /**
