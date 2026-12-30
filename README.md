@@ -78,6 +78,19 @@ With the `max_lines` option, when the current file contains `max_lines` lines, t
 Files are not deleted beforehand: if a previous generation created more files (for example `myfilename-2.csv`), they
 are kept.
 
+## Exceptions ##
+
+The exceptions of the library implement `Ecommit\CsvTableGenerator\Exception\ExceptionInterface` and extend
+`\Exception`:
+
+* `Ecommit\CsvTableGenerator\Exception\RuntimeException`: the folder does not exist or is not writable, or the opening
+  of a file, the writing of the UTF-8 BOM or the writing of a line fails.
+* `Ecommit\CsvTableGenerator\Exception\LogicException`: a line is written after `close()`, or a child class opens a
+  file while the current file is still open.
+
+Invalid options throw the exceptions of the Symfony OptionsResolver component (for example
+`Symfony\Component\OptionsResolver\Exception\InvalidOptionsException`).
+
 ## License ##
 
 This library is under the MIT license. See the complete license in the *LICENSE* file.

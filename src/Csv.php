@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Ecommit\CsvTableGenerator;
 
+use Ecommit\CsvTableGenerator\Exception\LogicException;
+use Ecommit\CsvTableGenerator\Exception\RuntimeException;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
@@ -97,7 +99,7 @@ class Csv
         // Test folder
         $realPath = realpath($pathDir);
         if (false === $realPath || !is_writable($realPath)) {
-            throw new \Exception(\sprintf('Folder %s does not exist or is not writable', $pathDir));
+            throw new RuntimeException(\sprintf('Folder %s does not exist or is not writable', $pathDir));
         }
 
         $this->pathDir = $realPath;
@@ -124,7 +126,7 @@ class Csv
     protected function open(): void
     {
         if (\is_resource($this->handle)) {
-            throw new \Exception(\sprintf('The file %s is already open', $this->filename));
+            throw new LogicException(\sprintf('The file %s is already open', $this->filename));
         }
         ++$this->fileNumber;
         $this->lines = 0;
@@ -135,11 +137,11 @@ class Csv
         $this->currentPathname = $this->pathDir.'/'.$filename.'.csv';
         $this->handle = fopen($this->currentPathname, 'wb'); // Binary is forced. EOL = "\n"
         if (false === $this->handle) {
-            throw new \Exception(\sprintf('Error during the opening of the %s file', $this->currentPathname));
+            throw new RuntimeException(\sprintf('Error during the opening of the %s file', $this->currentPathname));
         }
         if ($this->addUtf8Bom) {
             if (false === fwrite($this->handle, \chr(0xEF).\chr(0xBB).\chr(0xBF))) {
-                throw new \Exception(\sprintf('Error during the UTF8-BOM writing in %s file', $this->currentPathname));
+                throw new RuntimeException(\sprintf('Error during the UTF8-BOM writing in %s file', $this->currentPathname));
             }
         }
         if (null !== $this->header && \count($this->header) > 0) {
@@ -184,11 +186,11 @@ class Csv
         // Write
         $eol = (self::EOL_CRLF === $this->eol) ? "\r\n" : "\n";
         if (!\is_resource($this->handle)) {
-            throw new \Exception(\sprintf('Handle does not exist. File %s', $this->filename));
+            throw new LogicException(\sprintf('Handle does not exist. File %s', $this->filename));
         }
         $result = fputcsv($this->handle, $data, $this->delimiter, $this->enclosure, $this->escape, $eol);
         if (false === $result) {
-            throw new \Exception(\sprintf('Error during the writing in %s file', $this->currentPathname));
+            throw new RuntimeException(\sprintf('Error during the writing in %s file', $this->currentPathname));
         }
 
         ++$this->lines;

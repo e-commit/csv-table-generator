@@ -14,6 +14,10 @@ declare(strict_types=1);
 namespace Ecommit\CsvTableGenerator\Tests;
 
 use Ecommit\CsvTableGenerator\Csv;
+use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
+use Ecommit\CsvTableGenerator\Exception\LogicException;
+use Ecommit\CsvTableGenerator\Exception\RuntimeException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -242,7 +246,7 @@ class CsvTest extends TestCase
 
     public function testWithFakePath(): void
     {
-        $this->expectException(\Exception::class);
+        $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Folder fake does not exist or is not writable');
 
         new Csv('fake', 'my-csv');
@@ -250,7 +254,7 @@ class CsvTest extends TestCase
 
     public function testWithWithClosedFile(): void
     {
-        $this->expectException(\Exception::class);
+        $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Handle does not exist. File my-csv');
 
         $csv = $this->createCsv();
@@ -274,7 +278,7 @@ class CsvTest extends TestCase
         } catch (\Exception $exception) {
         }
 
-        $this->assertInstanceOf(\Exception::class, $exception, 'An exception must be thrown');
+        $this->assertInstanceOf(LogicException::class, $exception, 'An exception must be thrown');
         $this->assertSame('Handle does not exist. File my-csv', $exception->getMessage());
         $this->assertFileDoesNotExist($this->path.'/my-csv-2.csv');
         $this->assertCsvFile('my-csv.csv', [
@@ -287,7 +291,7 @@ class CsvTest extends TestCase
     {
         mkdir($this->path.'/my-csv.csv'); // fopen() cannot open a folder
 
-        $this->expectException(\Exception::class);
+        $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Error during the opening of the '.$this->path.'/my-csv.csv file');
 
         $this->ignoreWarnings(fn () => $this->createCsv());
@@ -297,7 +301,7 @@ class CsvTest extends TestCase
     {
         mkdir($this->path.'/my-csv-2.csv'); // fopen() cannot open a folder
 
-        $this->expectException(\Exception::class);
+        $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Error during the opening of the '.$this->path.'/my-csv-2.csv file');
 
         $csv = $this->createCsv([
@@ -305,6 +309,65 @@ class CsvTest extends TestCase
         ]);
         $csv->write(['a a', 'bb']);
         $this->ignoreWarnings(static fn () => $csv->write(['cc', 'dd']));
+    }
+
+    public function testWithAlreadyOpenFile(): void
+    {
+        $csv = new class($this->path, 'my-csv') extends Csv {
+            public function openAgain(): void
+            {
+                $this->open();
+            }
+        };
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The file my-csv is already open');
+
+        $csv->openAgain();
+    }
+
+    public function testWithBomWritingError(): void
+    {
+        $this->linkToDevFull('my-csv.csv');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Error during the UTF8-BOM writing in '.$this->path.'/my-csv.csv file');
+
+        $this->ignoreWarnings(fn () => $this->createCsv([
+            'add_utf8_bom' => true,
+        ]));
+    }
+
+    public function testWithWritingError(): void
+    {
+        $this->linkToDevFull('my-csv.csv');
+        $csv = $this->createCsv();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Error during the writing in '.$this->path.'/my-csv.csv file');
+
+        $this->ignoreWarnings(static fn () => $csv->write(['a a', 'bb']));
+    }
+
+    /**
+     * @param class-string<\Throwable> $class
+     */
+    #[DataProvider('getExceptionClasses')]
+    public function testExceptionClass(string $class): void
+    {
+        $exception = new $class('message');
+
+        $this->assertInstanceOf(ExceptionInterface::class, $exception);
+        $this->assertInstanceOf(\Exception::class, $exception);
+    }
+
+    /**
+     * @return iterable<string, array{class-string<\Throwable>}>
+     */
+    public static function getExceptionClasses(): iterable
+    {
+        yield 'LogicException' => [LogicException::class];
+        yield 'RuntimeException' => [RuntimeException::class];
     }
 
     public function testGetTotalLines(): void
@@ -394,11 +457,23 @@ class CsvTest extends TestCase
     }
 
     /**
-     * Calls the callback without the warning of fopen().
+     * The file is opened, but every writing fails (no space left on device).
+     */
+    protected function linkToDevFull(string $filename): void
+    {
+        if (!is_writable('/dev/full')) {
+            $this->markTestSkipped('/dev/full is not available');
+        }
+
+        symlink('/dev/full', $this->path.'/'.$filename);
+    }
+
+    /**
+     * Calls the callback without the warning of fopen() and the notices of fwrite() and fputcsv().
      */
     protected function ignoreWarnings(callable $callback): void
     {
-        set_error_handler(static fn (): bool => true, \E_WARNING);
+        set_error_handler(static fn (): bool => true, \E_WARNING | \E_NOTICE);
         try {
             $callback();
         } finally {
