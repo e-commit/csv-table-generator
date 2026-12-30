@@ -26,6 +26,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     eol?: self::EOL_*,
  *     escape?: string,
  *     add_utf8_bom?: bool,
+ *     date_format?: string,
  *     ...
  * }
  * @phpstan-type ResolvedOptions array{
@@ -36,6 +37,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     eol: self::EOL_*,
  *     escape: string,
  *     add_utf8_bom: bool,
+ *     date_format: string,
  *     ...
  * }
  */
@@ -80,6 +82,8 @@ class Csv
      */
     private array $pathnames = [];
 
+    private string $dateFormat;
+
     /**
      * Constructor.
      *
@@ -98,6 +102,7 @@ class Csv
             'eol' => self::EOL_LF,
             'escape' => '',
             'add_utf8_bom' => false,
+            'date_format' => 'Y-m-d H:i:s',
         ]);
         $resolver->setAllowedTypes('header', ['null', 'array']);
         $resolver->setAllowedTypes('max_lines', ['null', 'int']);
@@ -106,6 +111,7 @@ class Csv
         $resolver->setAllowedValues('eol', [self::EOL_LF, self::EOL_CRLF]);
         $resolver->setAllowedTypes('escape', 'string');
         $resolver->setAllowedTypes('add_utf8_bom', 'bool');
+        $resolver->setAllowedTypes('date_format', 'string');
         // fputcsv() only accepts one byte (and an empty escape). $value[1] exists if there is more than one byte
         // (mb_strlen() would count "§" as one character)
         $resolver->setAllowedValues('delimiter', static fn (string $value): bool => '' !== $value && !isset($value[1]));
@@ -139,6 +145,7 @@ class Csv
         $this->escape = $options['escape'];
 
         $this->addUtf8Bom = $options['add_utf8_bom'];
+        $this->dateFormat = $options['date_format'];
 
         $this->open();
     }
@@ -198,7 +205,7 @@ class Csv
     /**
      * Add line in CSV file.
      *
-     * @param array<?scalar> $data
+     * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
      */
     public function write(array $data): void
     {
@@ -212,13 +219,30 @@ class Csv
         if (!\is_resource($this->handle)) {
             throw new LogicException(\sprintf('Handle does not exist. File %s', $this->filename));
         }
-        $result = fputcsv($this->handle, $data, $this->delimiter, $this->enclosure, $this->escape, $eol);
+        $result = fputcsv($this->handle, $this->convertValues($data), $this->delimiter, $this->enclosure, $this->escape, $eol);
         if (false === $result) {
             throw new RuntimeException(\sprintf('Error during the writing in %s file', $this->currentPathname));
         }
 
         ++$this->lines;
         ++$this->totalLines;
+    }
+
+    /**
+     * Converts the values that fputcsv() does not support: dates and enums.
+     *
+     * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
+     *
+     * @return array<scalar|\Stringable|null>
+     */
+    private function convertValues(array $data): array
+    {
+        return array_map(fn (mixed $value): mixed => match (true) {
+            $value instanceof \DateTimeInterface => $value->format($this->dateFormat), // In the time zone of the date
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \UnitEnum => $value->name,
+            default => $value,
+        }, $data);
     }
 
     public function getTotalLines(): int

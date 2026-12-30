@@ -61,13 +61,18 @@ If the file already exists, it is overwritten.
 * **escape** (string): Escape character (one single-byte character), or an empty string to disable it. With an empty
   string, the file complies with RFC 4180: an enclosure character is only escaped by doubling it.
   **Default: `''` (empty string)**.
+* **add_utf8_bom** (bool): Add a UTF-8 BOM at the beginning of each file. **Default: `false`**
+* **date_format** (string): Format of the dates (`\DateTimeInterface` objects), see
+  [DateTimeInterface::format()](https://www.php.net/manual/en/datetime.format.php). The date is written in its own
+  time zone (no conversion). **Default: `Y-m-d H:i:s`**
 
 An invalid option throws an exception in the constructor.
-* **add_utf8_bom** (bool): Add a UTF-8 BOM at the beginning of each file. **Default: `false`**
 
 **Methods:**
 
-* **write(array $data): void**: Adds a line.
+* **write(array $data): void**: Adds a line. Each value can be a scalar, `null`, a `\Stringable` object, a
+  `\DateTimeInterface` object (formatted with the `date_format` option) or an enum (value of a backed enum, name of a
+  pure enum).
 * **close(): void**: Closes the current file. Call it once all lines are written.
 * **getTotalLines(): int**: Number of lines written in all files (headers excluded).
 * **getCurrentPathname(): ?string**: Path of the current file.

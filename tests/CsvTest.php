@@ -18,6 +18,9 @@ use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
 use Ecommit\CsvTableGenerator\Tests\Fixtures\ChildCsv;
+use Ecommit\CsvTableGenerator\Tests\Fixtures\IntBackedEnum;
+use Ecommit\CsvTableGenerator\Tests\Fixtures\PureEnum;
+use Ecommit\CsvTableGenerator\Tests\Fixtures\StringBackedEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
@@ -245,6 +248,75 @@ class CsvTest extends TestCase
             '"a a",bb',
             'cc,dd',
         ], false, \chr(0xEF).\chr(0xBB).\chr(0xBF));
+    }
+
+    public function testWithScalarsAndNull(): void
+    {
+        $csv = $this->createCsv();
+        $csv->write(['a', 1, 1.5, true, false, null]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'a,1,1.5,1,,',
+        ]);
+    }
+
+    public function testWithDates(): void
+    {
+        $csv = $this->createCsv();
+        $csv->write([
+            new \DateTime('2026-12-30 14:05:00'),
+            new \DateTimeImmutable('2026-12-30 14:05:00', new \DateTimeZone('Asia/Tokyo')), // No time zone conversion
+        ]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            '"2026-12-30 14:05:00","2026-12-30 14:05:00"',
+        ]);
+    }
+
+    public function testWithDateFormatOption(): void
+    {
+        $csv = $this->createCsv([
+            'date_format' => 'd/m/Y H:i P',
+        ]);
+        $csv->write([
+            new \DateTimeImmutable('2026-12-30 14:05:00', new \DateTimeZone('Asia/Tokyo')),
+        ]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            '"30/12/2026 14:05 +09:00"',
+        ]);
+    }
+
+    public function testWithEnums(): void
+    {
+        $csv = $this->createCsv();
+        $csv->write([StringBackedEnum::Active, IntBackedEnum::Two, PureEnum::Red]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'active,2,Red',
+        ]);
+    }
+
+    public function testWithStringable(): void
+    {
+        $csv = $this->createCsv();
+        $csv->write([
+            new class implements \Stringable {
+                public function __toString(): string
+                {
+                    return 'stringable';
+                }
+            },
+        ]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'stringable',
+        ]);
     }
 
     /**
@@ -549,7 +621,7 @@ class CsvTest extends TestCase
         $csv = new ChildCsv($this->path, 'my-csv');
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "delimiter", "enclosure", "eol", "escape", "header", "max_lines"');
+        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "date_format", "delimiter", "enclosure", "eol", "escape", "header", "max_lines"');
 
         $csv->readOption('foo');
     }
