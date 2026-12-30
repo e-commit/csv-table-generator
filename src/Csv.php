@@ -154,6 +154,11 @@ class Csv
             throw new RuntimeException(\sprintf('Folder %s does not exist or is not writable', $pathDir));
         }
 
+        // @legacy 2.x: file name that is empty or contains a directory separator
+        if ('' === $filename || str_contains($filename, '/') || str_contains($filename, '\\')) {
+            trigger_deprecation('e-commit/csv-table-generator', '2.2', 'Passing a file name that is empty or contains "/" or "\\" is deprecated, put the folders in the $pathDir argument.');
+        }
+
         $this->pathDir = $realPath;
         $this->filename = $filename;
         $this->header = $options['header'];

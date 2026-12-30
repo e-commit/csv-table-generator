@@ -48,18 +48,26 @@ class CsvTest extends TestCase
 
     protected function deleteDir(): void
     {
-        if (!file_exists($this->path)) {
-            return;
+        if (file_exists($this->path)) {
+            $this->deleteFolder($this->path);
         }
+    }
 
-        $files = glob($this->path.'/*');
-        if ($files) {
-            foreach ($files as $file) {
-                is_dir($file) ? rmdir($file) : unlink($file);
+    /**
+     * Deletes a folder and its content, hidden files and subfolders included.
+     */
+    protected function deleteFolder(string $folder): void
+    {
+        foreach (array_diff(scandir($folder) ?: [], ['.', '..']) as $name) {
+            $pathname = $folder.'/'.$name;
+            if (is_dir($pathname) && !is_link($pathname)) {
+                $this->deleteFolder($pathname);
+            } else {
+                unlink($pathname);
             }
         }
 
-        rmdir($this->path);
+        rmdir($folder);
     }
 
     public function testWithDefaultOption(): void
@@ -502,6 +510,42 @@ class CsvTest extends TestCase
         yield 'multibyte enclosure' => [['enclosure' => '§'], 'The option "enclosure" with value "§" is invalid. '.$oneCharacter];
         yield 'two escapes' => [['escape' => '@@'], 'The option "escape" with value "@@" is invalid. '.$escape];
         yield 'multibyte escape' => [['escape' => '§'], 'The option "escape" with value "§" is invalid. '.$escape];
+    }
+
+    #[DataProvider('getDeprecatedFilenames')]
+    #[IgnoreDeprecations]
+    public function testWithDeprecatedFilename(string $filename, string $expectedFilename): void
+    {
+        mkdir($this->path.'/a');
+
+        $this->expectUserDeprecationMessage('Since e-commit/csv-table-generator 2.2: Passing a file name that is empty or contains "/" or "\\" is deprecated, put the folders in the $pathDir argument.');
+
+        $csv = new Csv($this->path, $filename);
+        $csv->write(['a a', 'bb']);
+        $csv->close();
+
+        // Same behavior as before
+        $this->assertSame($this->path.'/'.$expectedFilename, $csv->getCurrentPathname());
+        $this->assertCsvFile($expectedFilename, [
+            '"a a",bb',
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function getDeprecatedFilenames(): iterable
+    {
+        yield 'empty' => ['', '.csv'];
+        yield 'slash' => ['a/b', 'a/b.csv'];
+        yield 'backslash' => ['a\\b', 'a\\b.csv']; // On Linux, the backslash is a character of the file name
+    }
+
+    public function testWithValidFilenameWithoutDeprecation(): void
+    {
+        $deprecations = $this->collectDeprecations(fn () => $this->createCsv());
+
+        $this->assertSame([], $deprecations);
     }
 
     public function testWithFakePath(): void
