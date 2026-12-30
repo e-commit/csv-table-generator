@@ -15,6 +15,7 @@ namespace Ecommit\CsvTableGenerator;
 
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
+use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
@@ -27,6 +28,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     escape?: string,
  *     add_utf8_bom?: bool,
  *     date_format?: string,
+ *     escape_formulas?: bool,
  *     ...
  * }
  * @phpstan-type ResolvedOptions array{
@@ -38,6 +40,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     escape: string,
  *     add_utf8_bom: bool,
  *     date_format: string,
+ *     escape_formulas: bool,
  *     ...
  * }
  */
@@ -45,6 +48,12 @@ class Csv
 {
     public const EOL_LF = 'LF';
     public const EOL_CRLF = 'CR+LF';
+
+    /**
+     * Characters that start a formula in a spreadsheet (CSV injection) :
+     * =, +, -, @, tab, carriage return, line feed, NUL byte, and the full-width variants of =, +, - and @.
+     */
+    private const FORMULAS_START_PATTERN = '/^(?:[=+\-@\t\r\n\0]|\xEF\xBC[\x9D\x8B\x8D\xA0])/';
 
     /**
      * @var resource|closed-resource|false|null
@@ -83,6 +92,7 @@ class Csv
     private array $pathnames = [];
 
     private string $dateFormat;
+    private bool $escapeFormulas;
 
     /**
      * Constructor.
@@ -103,6 +113,7 @@ class Csv
             'escape' => '',
             'add_utf8_bom' => false,
             'date_format' => 'Y-m-d H:i:s',
+            'escape_formulas' => false,
         ]);
         $resolver->setAllowedTypes('header', ['null', 'array']);
         $resolver->setAllowedTypes('max_lines', ['null', 'int']);
@@ -112,6 +123,7 @@ class Csv
         $resolver->setAllowedTypes('escape', 'string');
         $resolver->setAllowedTypes('add_utf8_bom', 'bool');
         $resolver->setAllowedTypes('date_format', 'string');
+        $resolver->setAllowedTypes('escape_formulas', 'bool');
         // fputcsv() only accepts one byte (and an empty escape). $value[1] exists if there is more than one byte
         // (mb_strlen() would count "§" as one character)
         $resolver->setAllowedValues('delimiter', static fn (string $value): bool => '' !== $value && !isset($value[1]));
@@ -124,6 +136,10 @@ class Csv
         /** @var ResolvedOptions $options */
         $options = $resolver->resolve($options);
         $this->resolvedOptions = $options;
+        if ($options['escape_formulas'] && '' !== $options['escape']) {
+            // With an escape character, the value a\",=1+2 is written "a\",=1+2": a spreadsheet reads two cells (a\ and =1+2")
+            throw new InvalidOptionsException('The "escape_formulas" option requires an empty "escape" option: otherwise, a value can start a new cell in a spreadsheet and bypass the escaping.');
+        }
 
         // Test folder
         $realPath = realpath($pathDir);
@@ -146,6 +162,7 @@ class Csv
 
         $this->addUtf8Bom = $options['add_utf8_bom'];
         $this->dateFormat = $options['date_format'];
+        $this->escapeFormulas = $options['escape_formulas'];
 
         $this->open();
     }
@@ -229,7 +246,7 @@ class Csv
     }
 
     /**
-     * Converts the values that fputcsv() does not support: dates and enums.
+     * Converts the values that fputcsv() does not support (dates and enums), then escapes the formulas.
      *
      * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
      *
@@ -237,12 +254,29 @@ class Csv
      */
     private function convertValues(array $data): array
     {
-        return array_map(fn (mixed $value): mixed => match (true) {
-            $value instanceof \DateTimeInterface => $value->format($this->dateFormat), // In the time zone of the date
-            $value instanceof \BackedEnum => $value->value,
-            $value instanceof \UnitEnum => $value->name,
-            default => $value,
+        return array_map(function (mixed $value): mixed {
+            $value = match (true) {
+                $value instanceof \DateTimeInterface => $value->format($this->dateFormat), // In the time zone of the date
+                $value instanceof \BackedEnum => $value->value,
+                $value instanceof \UnitEnum => $value->name,
+                default => $value,
+            };
+
+            // Numbers are not escaped: they cannot contain a formula
+            if ($this->escapeFormulas && (\is_string($value) || $value instanceof \Stringable)) {
+                return $this->escapeFormula((string) $value);
+            }
+
+            return $value;
         }, $data);
+    }
+
+    /**
+     * Prevents CSV injection: a spreadsheet reads a value that begins with an apostrophe as text.
+     */
+    private function escapeFormula(string $value): string
+    {
+        return 1 === preg_match(self::FORMULAS_START_PATTERN, $value) ? "'".$value : $value;
     }
 
     public function getTotalLines(): int

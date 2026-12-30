@@ -65,6 +65,8 @@ If the file already exists, it is overwritten.
 * **date_format** (string): Format of the dates (`\DateTimeInterface` objects), see
   [DateTimeInterface::format()](https://www.php.net/manual/en/datetime.format.php). The date is written in its own
   time zone (no conversion). **Default: `Y-m-d H:i:s`**
+* **escape_formulas** (bool): Prefixes with `'` the values that begin with a formula character, to prevent CSV
+  injection. See [Escape formulas](#escape-formulas). **Default: `false`**
 
 An invalid option throws an exception in the constructor.
 
@@ -88,6 +90,30 @@ Files are not deleted beforehand: if a previous generation created more files (f
 are kept.
 
 `getPathnames()` returns all the generated files, for example to zip them or to send them by email.
+
+## Escape formulas ##
+
+When a CSV file is opened in a spreadsheet (Excel, LibreOffice Calc…), a cell that begins with `=` is read as a
+formula. If the file contains untrusted data (for example a name typed by a user), a formula can attack the computer
+or send data to an attacker: this is [CSV Injection](https://owasp.org/www-community/attacks/CSV_Injection).
+
+With the `escape_formulas` option, a value that begins with `=`, `+`, `-`, `@`, a tab, a carriage return, a line
+feed, a NUL byte or a full-width `＝`, `＋`, `－`, `＠` is prefixed with `'`: the spreadsheet displays it as text. The
+header is also escaped.
+
+The price to pay: the data is modified. For example, `$csv->write(['-5'])` writes `'-5`, and the string
+`+33 6 12 34 56 78` becomes `'+33 6 12 34 56 78`. Numbers (int and float) are not modified: `$csv->write([-5])`
+writes `-5`. So use this option for files opened in a spreadsheet, not for files read by another program.
+
+Limits:
+
+* The `escape` option must be empty (default value), otherwise an exception is thrown: with an escape character, a
+  value can start a new cell and bypass the escaping.
+* Excel can remove the apostrophe when the file is saved: the formula is active again when the file is reopened.
+* Only the beginning of each value is checked. If the spreadsheet splits the lines with another separator than the
+  `delimiter` option (for example, a French Excel usually splits on `;`), a value such as `x;=1+1` can start a new
+  cell with a formula. So use the separator of the spreadsheet that opens the file (for example
+  `'delimiter' => ';'` for a French Excel).
 
 ## Custom options ##
 

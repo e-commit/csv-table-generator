@@ -319,6 +319,110 @@ class CsvTest extends TestCase
         ]);
     }
 
+    #[DataProvider('getFormulas')]
+    public function testWithEscapeFormulasOption(string $value, string $expectedRow): void
+    {
+        $csv = $this->createCsv([
+            'escape_formulas' => true,
+        ]);
+        $csv->write([$value]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            $expectedRow,
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function getFormulas(): iterable
+    {
+        yield 'equals' => ['=1+2', "'=1+2"];
+        yield 'plus' => ['+1', "'+1"];
+        yield 'minus' => ['-1', "'-1"];
+        yield 'negative number in a string' => ['-5', "'-5"];
+        yield 'at' => ['@SUM(A1)', "'@SUM(A1)"];
+        yield 'tab' => ["\t=1", "\"'\t=1\""];
+        yield 'carriage return' => ["\r=1", "\"'\r=1\""];
+        yield 'line feed' => ["\n=1", "\"'\n=1\""];
+        yield 'NUL byte' => ["\0=1", "'\0=1"];
+        yield 'full-width equals' => ['＝1', "'＝1"];
+        yield 'full-width plus' => ['＋1', "'＋1"];
+        yield 'full-width minus' => ['－1', "'－1"];
+        yield 'full-width at' => ['＠1', "'＠1"];
+    }
+
+    public function testWithEscapeFormulasOptionAndSafeValues(): void
+    {
+        $csv = $this->createCsv([
+            'escape_formulas' => true,
+        ]);
+        $csv->write(['a=b', -5, -1.5, true, false, null, '']); // Numbers cannot contain a formula
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'a=b,-5,-1.5,1,,,',
+        ]);
+    }
+
+    public function testWithEscapeFormulasOptionAndStringable(): void
+    {
+        $csv = $this->createCsv([
+            'escape_formulas' => true,
+        ]);
+        $csv->write([
+            new class implements \Stringable {
+                public function __toString(): string
+                {
+                    return '=1+2';
+                }
+            },
+        ]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            "'=1+2",
+        ]);
+    }
+
+    public function testWithEscapeFormulasOptionAndHeader(): void
+    {
+        $csv = $this->createCsv([
+            'escape_formulas' => true,
+            'header' => ['=Total', 'Name'],
+        ]);
+        $csv->write(['=1+2', 'a']);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            "'=Total,Name",
+            "'=1+2,a",
+        ]);
+    }
+
+    public function testWithoutEscapeFormulasOption(): void
+    {
+        $csv = $this->createCsv();
+        $csv->write(['=1+2', '-5']);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            '=1+2,-5',
+        ]);
+    }
+
+    public function testWithEscapeFormulasOptionAndEscapeCharacter(): void
+    {
+        $this->expectException(InvalidOptionsException::class);
+        $this->expectExceptionMessage('The "escape_formulas" option requires an empty "escape" option: otherwise, a value can start a new cell in a spreadsheet and bypass the escaping.');
+
+        $this->createCsv([
+            'escape_formulas' => true,
+            'escape' => '\\',
+        ]);
+    }
+
     /**
      * @param Options $options
      */
@@ -621,7 +725,7 @@ class CsvTest extends TestCase
         $csv = new ChildCsv($this->path, 'my-csv');
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "date_format", "delimiter", "enclosure", "eol", "escape", "header", "max_lines"');
+        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "date_format", "delimiter", "enclosure", "eol", "escape", "escape_formulas", "header", "max_lines"');
 
         $csv->readOption('foo');
     }
