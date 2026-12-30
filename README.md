@@ -71,6 +71,7 @@ An invalid option throws an exception in the constructor.
 * **close(): void**: Closes the current file. Call it once all lines are written.
 * **getTotalLines(): int**: Number of lines written in all files (headers excluded).
 * **getCurrentPathname(): ?string**: Path of the current file.
+* **getPathnames(): array**: Paths of all the generated files, in the order of creation (current file included).
 
 ## Split into several files ##
 
@@ -80,6 +81,8 @@ With the `max_lines` option, when the current file contains `max_lines` lines, t
 
 Files are not deleted beforehand: if a previous generation created more files (for example `myfilename-2.csv`), they
 are kept.
+
+`getPathnames()` returns all the generated files, for example to zip them or to send them by email.
 
 ## Custom options ##
 

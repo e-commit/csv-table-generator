@@ -482,6 +482,39 @@ class CsvTest extends TestCase
         $csv->close();
     }
 
+    public function testGetPathnames(): void
+    {
+        $csv = $this->createCsv();
+        $this->assertSame([$this->path.'/my-csv.csv'], $csv->getPathnames());
+
+        $csv->write(['a a', 'bb']);
+        $csv->close();
+        $this->assertSame([$this->path.'/my-csv.csv'], $csv->getPathnames());
+    }
+
+    public function testGetPathnamesWithSeveralFiles(): void
+    {
+        $csv = $this->createCsv([
+            'max_lines' => 2,
+        ]);
+        $csv->write(['a a', 'bb']);
+        $csv->write(['cc', 'dd']);
+        $this->assertSame([$this->path.'/my-csv.csv'], $csv->getPathnames(), 'The second file is created only when a line is written in it');
+
+        $csv->write(['ee', 'ff']); // Second file
+        $csv->write(['gg', 'hh']);
+        $csv->write(['ii', 'jj']); // Third file
+        $expectedPathnames = [
+            $this->path.'/my-csv.csv',
+            $this->path.'/my-csv-2.csv',
+            $this->path.'/my-csv-3.csv',
+        ];
+        $this->assertSame($expectedPathnames, $csv->getPathnames());
+
+        $csv->close();
+        $this->assertSame($expectedPathnames, $csv->getPathnames());
+    }
+
     public function testGetOptionInChildClass(): void
     {
         $csv = new ChildCsv($this->path, 'my-csv', [

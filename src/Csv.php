@@ -76,6 +76,11 @@ class Csv
     private ?array $resolvedOptions = null;
 
     /**
+     * @var list<string>
+     */
+    private array $pathnames = [];
+
+    /**
      * Constructor.
      *
      * @param string  $pathDir  Path folder
@@ -157,6 +162,7 @@ class Csv
         if (false === $this->handle) {
             throw new RuntimeException(\sprintf('Error during the opening of the %s file', $this->currentPathname));
         }
+        $this->pathnames[] = $this->currentPathname;
         if ($this->addUtf8Bom) {
             if (false === fwrite($this->handle, \chr(0xEF).\chr(0xBB).\chr(0xBF))) {
                 throw new RuntimeException(\sprintf('Error during the UTF8-BOM writing in %s file', $this->currentPathname));
@@ -226,6 +232,16 @@ class Csv
     public function getCurrentPathname(): ?string
     {
         return $this->currentPathname;
+    }
+
+    /**
+     * Gets the paths of all the generated files, in the order of creation (current file included).
+     *
+     * @return list<string>
+     */
+    public function getPathnames(): array
+    {
+        return $this->pathnames;
     }
 
     /**
