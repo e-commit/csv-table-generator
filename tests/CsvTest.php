@@ -16,6 +16,7 @@ namespace Ecommit\CsvTableGenerator\Tests;
 use Ecommit\CsvTableGenerator\Csv;
 use Ecommit\CsvTableGenerator\Eol;
 use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
+use Ecommit\CsvTableGenerator\Exception\InvalidArgumentException;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
 use Ecommit\CsvTableGenerator\Tests\Fixtures\ChildCsv;
@@ -593,6 +594,143 @@ class CsvTest extends TestCase
         ]);
     }
 
+    public function testWithUseHeaderKeysOption(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['id' => 'ID', 'name' => 'Name', 'email' => 'Email'],
+            'use_header_keys' => true,
+        ]);
+        $csv->write(['name' => 'Bob', 'email' => 'bob@example.com', 'id' => 5]);
+        $csv->write(['id' => 6, 'name' => 'Alice']); // Missing key: empty cell
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'ID,Name,Email',
+            '5,Bob,bob@example.com',
+            '6,Alice,',
+        ]);
+    }
+
+    public function testWithUseHeaderKeysOptionAndListHeader(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['ID', 'Name'],
+            'use_header_keys' => true,
+        ]);
+        $csv->write([1 => 'Bob', 0 => 5]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'ID,Name',
+            '5,Bob',
+        ]);
+    }
+
+    public function testWithUseHeaderKeysOptionAndConvertedValues(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['date' => 'Date', 'formula' => 'Formula'],
+            'escape_formulas' => true,
+            'use_header_keys' => true,
+        ]);
+        $csv->write(['formula' => '=1+1', 'date' => new \DateTimeImmutable('2026-12-31 10:00:00')]);
+        $csv->close();
+
+        // The values are converted and escaped after the ordering
+        $this->assertCsvFile('my-csv.csv', [
+            'Date,Formula',
+            '"2026-12-31 10:00:00",\'=1+1',
+        ]);
+    }
+
+    public function testWithUseHeaderKeysOptionAndUnknownKeys(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['id' => 'ID', 'name' => 'Name'],
+            'max_lines' => 1,
+            'use_header_keys' => true,
+        ]);
+        $csv->write(['id' => 5, 'name' => 'Bob']);
+
+        try {
+            $csv->write(['id' => 6, 'nmae' => 'Alice', 'mail' => 'alice@example.com']);
+            $this->fail('An exception must be thrown');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('The line has keys that are not in the header: "nmae", "mail". Keys of the header: "id", "name"', $exception->getMessage());
+        }
+        $csv->close();
+
+        // The refused line does not create a new file
+        $this->assertSame([$this->path.'/my-csv.csv'], $csv->getPathnames());
+        $this->assertFileDoesNotExist($this->path.'/my-csv-2.csv');
+        $this->assertSame(1, $csv->getTotalLines());
+        $this->assertCsvFile('my-csv.csv', [
+            'ID,Name',
+            '5,Bob',
+        ]);
+    }
+
+    public function testWithUseHeaderKeysOptionAndMaxLines(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['id' => 'ID', 'name' => 'Name'],
+            'max_lines' => 1,
+            'use_header_keys' => true,
+        ]);
+        $csv->write(['name' => 'Bob', 'id' => 5]);
+        $csv->write(['name' => 'Alice', 'id' => 6]);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'ID,Name',
+            '5,Bob',
+        ]);
+        $this->assertCsvFile('my-csv-2.csv', [
+            'ID,Name',
+            '6,Alice',
+        ]);
+    }
+
+    /**
+     * @param array<?string>|null $header
+     */
+    #[DataProvider('getEmptyHeaders')]
+    public function testWithUseHeaderKeysOptionWithoutHeader(?array $header): void
+    {
+        $this->expectException(InvalidOptionsException::class);
+        $this->expectExceptionMessage('The "use_header_keys" option requires a non-empty "header" option.');
+
+        $this->createCsv([
+            'header' => $header,
+            'use_header_keys' => true,
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{array<?string>|null}>
+     */
+    public static function getEmptyHeaders(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty' => [[]];
+    }
+
+    public function testWithoutUseHeaderKeysOption(): void
+    {
+        $csv = $this->createCsv([
+            'header' => ['id' => 'ID', 'name' => 'Name'],
+        ]);
+        $csv->write(['name' => 'Bob', 'id' => 5]);
+        $csv->write(['foo' => 'Alice']);
+        $csv->close();
+
+        $this->assertCsvFile('my-csv.csv', [
+            'ID,Name',
+            'Bob,5',
+            'Alice',
+        ]);
+    }
+
     /**
      * @param Options $options
      */
@@ -782,6 +920,7 @@ class CsvTest extends TestCase
      */
     public static function getExceptionClasses(): iterable
     {
+        yield 'InvalidArgumentException' => [InvalidArgumentException::class];
         yield 'LogicException' => [LogicException::class];
         yield 'RuntimeException' => [RuntimeException::class];
     }
@@ -931,7 +1070,7 @@ class CsvTest extends TestCase
         $csv = new ChildCsv($this->path, 'my-csv');
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "date_format", "delimiter", "enclosure", "eol", "escape", "escape_formulas", "header", "max_lines"');
+        $this->expectExceptionMessage('The option "foo" does not exist. Defined options are: "add_utf8_bom", "currency", "date_format", "delimiter", "enclosure", "eol", "escape", "escape_formulas", "header", "max_lines", "use_header_keys"');
 
         $csv->readOption('foo');
     }

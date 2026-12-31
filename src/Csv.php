@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Ecommit\CsvTableGenerator;
 
+use Ecommit\CsvTableGenerator\Exception\InvalidArgumentException;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
 use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
@@ -29,6 +30,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     add_utf8_bom?: bool,
  *     date_format?: string,
  *     escape_formulas?: bool,
+ *     use_header_keys?: bool,
  *     ...
  * }
  * @phpstan-type ResolvedOptions array{
@@ -41,6 +43,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     add_utf8_bom: bool,
  *     date_format: string,
  *     escape_formulas: bool,
+ *     use_header_keys: bool,
  *     ...
  * }
  */
@@ -105,6 +108,7 @@ class Csv
 
     private string $dateFormat;
     private bool $escapeFormulas;
+    private bool $useHeaderKeys;
 
     /**
      * Constructor.
@@ -126,6 +130,7 @@ class Csv
             'add_utf8_bom' => false,
             'date_format' => 'Y-m-d H:i:s',
             'escape_formulas' => false,
+            'use_header_keys' => false,
         ]);
         $resolver->setAllowedTypes('header', ['null', 'array']);
         $resolver->setAllowedTypes('max_lines', ['null', 'int']);
@@ -152,6 +157,7 @@ class Csv
         $resolver->setAllowedTypes('add_utf8_bom', 'bool');
         $resolver->setAllowedTypes('date_format', 'string');
         $resolver->setAllowedTypes('escape_formulas', 'bool');
+        $resolver->setAllowedTypes('use_header_keys', 'bool');
         // fputcsv() only accepts one byte (and an empty escape). $value[1] exists if there is more than one byte
         // (mb_strlen() would count "§" as one character)
         $resolver->setAllowedValues('delimiter', static fn (string $value): bool => '' !== $value && !isset($value[1]));
@@ -167,6 +173,9 @@ class Csv
         if ($options['escape_formulas'] && '' !== $options['escape']) {
             // With an escape character, the value a\",=1+2 is written "a\",=1+2": a spreadsheet reads two cells (a\ and =1+2")
             throw new InvalidOptionsException('The "escape_formulas" option requires an empty "escape" option: otherwise, a value can start a new cell in a spreadsheet and bypass the escaping.');
+        }
+        if ($options['use_header_keys'] && (null === $options['header'] || [] === $options['header'])) {
+            throw new InvalidOptionsException('The "use_header_keys" option requires a non-empty "header" option.');
         }
 
         // Test folder
@@ -199,6 +208,7 @@ class Csv
         $this->addUtf8Bom = $options['add_utf8_bom'];
         $this->dateFormat = $options['date_format'];
         $this->escapeFormulas = $options['escape_formulas'];
+        $this->useHeaderKeys = $options['use_header_keys'];
 
         $this->open();
     }
@@ -262,6 +272,11 @@ class Csv
      */
     public function write(array $data): void
     {
+        // Before the new file: a refused line does not create a file
+        if ($this->useHeaderKeys) {
+            $data = $this->orderByHeaderKeys($data);
+        }
+
         // New file (not after close(): the exception below must be thrown)
         if (null !== $this->maxLines && $this->maxLines == $this->lines && \is_resource($this->handle)) {
             $this->newFile();
@@ -279,6 +294,31 @@ class Csv
 
         ++$this->lines;
         ++$this->totalLines;
+    }
+
+    /**
+     * Orders the values like the keys of the header. A key missing from the line gives an empty cell.
+     *
+     * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
+     *
+     * @throws InvalidArgumentException If the line has a key that is not in the header
+     *
+     * @return list<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null>
+     */
+    private function orderByHeaderKeys(array $data): array
+    {
+        $header = $this->header ?? [];
+        $unknownKeys = array_keys(array_diff_key($data, $header));
+        if ([] !== $unknownKeys) {
+            throw new InvalidArgumentException(\sprintf('The line has keys that are not in the header: "%s". Keys of the header: "%s"', implode('", "', $unknownKeys), implode('", "', array_keys($header))));
+        }
+
+        $values = [];
+        foreach (array_keys($header) as $key) {
+            $values[] = $data[$key] ?? null;
+        }
+
+        return $values;
     }
 
     /**

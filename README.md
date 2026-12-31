@@ -68,6 +68,8 @@ If the file already exists, it is overwritten.
   time zone (no conversion). **Default: `Y-m-d H:i:s`**
 * **escape_formulas** (bool): Prefixes with `'` the values that begin with a formula character, to prevent CSV
   injection. See [Escape formulas](#escape-formulas). **Default: `false`**
+* **use_header_keys** (bool): Writes the values of each line in the order of the keys of `header` (required, not
+  empty). See [Columns by keys](#columns-by-keys). **Default: `false`**
 
 An invalid option throws an exception in the constructor.
 
@@ -116,6 +118,36 @@ Limits:
   cell with a formula. So use the separator of the spreadsheet that opens the file (for example
   `'delimiter' => ';'` for a French Excel).
 
+## Columns by keys ##
+
+With the `use_header_keys` option, the values of each line are written in the order of the keys of the header:
+
+```php
+$csv = new Csv('/home/test', 'myfilename', [
+    'header' => [
+        'id' => 'ID',
+        'name' => 'Name',
+        'email' => 'Email',
+    ],
+    'use_header_keys' => true,
+]);
+
+$csv->write(['name' => 'Bob', 'email' => 'bob@example.com', 'id' => 5]);
+$csv->write(['id' => 6, 'name' => 'Alice']); // No email: empty cell
+$csv->close();
+```
+
+/home/test/myfilename.csv is generated:
+
+```
+ID,Name,Email
+5,Bob,bob@example.com
+6,Alice,
+```
+
+A key that is not in the header (a typo, for example) throws an `InvalidArgumentException`, and the line is not
+written. Without the option, the keys are ignored: the values are written in their order.
+
 ## Custom options ##
 
 A child class can add its own options in `configureOptions()`, and read their values with `getOption()`:
@@ -155,6 +187,8 @@ The exceptions of the library implement `Ecommit\CsvTableGenerator\Exception\Exc
   of a file, the writing of the UTF-8 BOM or the writing of a line fails.
 * `Ecommit\CsvTableGenerator\Exception\LogicException`: a line is written after `close()`, a child class opens a file
   while the current file is still open, or `getOption()` is called from `configureOptions()` or with an unknown option.
+* `Ecommit\CsvTableGenerator\Exception\InvalidArgumentException`: with the `use_header_keys` option, a line has a key
+  that is not in the header.
 
 Invalid options throw the exceptions of the Symfony OptionsResolver component (for example
 `Symfony\Component\OptionsResolver\Exception\InvalidOptionsException`).
