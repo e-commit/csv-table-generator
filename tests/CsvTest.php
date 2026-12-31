@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Ecommit\CsvTableGenerator\Tests;
 
 use Ecommit\CsvTableGenerator\Csv;
+use Ecommit\CsvTableGenerator\Eol;
 use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
@@ -244,18 +245,129 @@ class CsvTest extends TestCase
         ]);
     }
 
-    public function testWithEolOption(): void
+    #[DataProvider('getEols')]
+    public function testWithEolOption(Eol $eol, bool $useCrlf): void
     {
+        $deprecations = $this->collectDeprecations(function () use ($eol): void {
+            $csv = $this->createCsv([
+                'eol' => $eol,
+            ]);
+            $csv->write(['a a', 'bb']);
+            $csv->write(['cc', 'dd']);
+            $csv->close();
+        });
+
+        $this->assertSame([], $deprecations);
+        $this->assertCsvFile('my-csv.csv', [
+            '"a a",bb',
+            'cc,dd',
+        ], $useCrlf);
+    }
+
+    /**
+     * @return iterable<string, array{Eol, bool}>
+     */
+    public static function getEols(): iterable
+    {
+        yield 'LF' => [Eol::Lf, false];
+        yield 'CRLF' => [Eol::CrLf, true];
+    }
+
+    /**
+     * @param 'LF'|'CR+LF' $eol
+     */
+    #[DataProvider('getDeprecatedEols')]
+    #[IgnoreDeprecations]
+    public function testWithDeprecatedEolOption(string $eol, string $expectedCase, bool $useCrlf): void
+    {
+        $this->expectUserDeprecationMessage(\sprintf('Since e-commit/csv-table-generator 2.2: Passing "%s" to the "eol" option is deprecated, pass Ecommit\CsvTableGenerator\Eol::%s instead.', $eol, $expectedCase));
+
         $csv = $this->createCsv([
-            'eol' => Csv::EOL_CRLF,
+            'eol' => $eol,
         ]);
         $csv->write(['a a', 'bb']);
         $csv->write(['cc', 'dd']);
         $csv->close();
 
+        // Same file as before
         $this->assertCsvFile('my-csv.csv', [
             '"a a",bb',
             'cc,dd',
+        ], $useCrlf);
+    }
+
+    /**
+     * "LF" and "CR+LF" are the values of the deprecated Csv::EOL_LF and Csv::EOL_CRLF constants.
+     *
+     * @return iterable<string, array{'LF'|'CR+LF', string, bool}>
+     */
+    public static function getDeprecatedEols(): iterable
+    {
+        yield 'LF' => ['LF', 'Lf', false];
+        yield 'CR+LF' => ['CR+LF', 'CrLf', true];
+    }
+
+    #[DataProvider('getInvalidEols')]
+    public function testWithInvalidEolOption(mixed $eol, string $expectedMessage): void
+    {
+        $this->expectException(InvalidOptionsException::class);
+        $this->expectExceptionMessage($expectedMessage);
+
+        new Csv($this->path, 'my-csv', ['eol' => $eol]); // @phpstan-ignore argument.type
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function getInvalidEols(): iterable
+    {
+        $info = 'Info: It must be a case of the Ecommit\CsvTableGenerator\Eol enum.';
+
+        yield 'unknown string' => ['CRLF', 'The option "eol" with value "CRLF" is invalid. '.$info];
+        yield 'characters' => ["\n", "The option \"eol\" with value \"\n\" is invalid. ".$info];
+        yield 'other enum' => [StringBackedEnum::Active, 'The option "eol" with value Ecommit\CsvTableGenerator\Tests\Fixtures\StringBackedEnum is invalid. '.$info];
+    }
+
+    /**
+     * @param Options $options
+     */
+    #[DataProvider('getEolProperties')]
+    #[IgnoreDeprecations]
+    public function testEolInChildClass(array $options, Eol $expectedOption, string $expectedProperty): void
+    {
+        $csv = new ChildCsv($this->path, 'my-csv', $options);
+
+        $this->assertSame($expectedOption, $csv->readOption('eol'), 'getOption() must always return the enum');
+        $this->assertSame($expectedProperty, $csv->readEolProperty(), 'The property must keep its value of 2.1');
+    }
+
+    /**
+     * @return iterable<string, array{Options, Eol, string}>
+     */
+    public static function getEolProperties(): iterable
+    {
+        yield 'default' => [[], Eol::Lf, 'LF'];
+        yield 'Eol::Lf' => [['eol' => Eol::Lf], Eol::Lf, 'LF'];
+        yield 'Eol::CrLf' => [['eol' => Eol::CrLf], Eol::CrLf, 'CR+LF'];
+        yield 'deprecated LF' => [['eol' => 'LF'], Eol::Lf, 'LF'];
+        yield 'deprecated CR+LF' => [['eol' => 'CR+LF'], Eol::CrLf, 'CR+LF'];
+    }
+
+    public function testEolChangedByChildClass(): void
+    {
+        $csv = new class($this->path, 'my-csv') extends Csv {
+            protected function open(): void
+            {
+                $this->eol = 'CR+LF';
+                parent::open();
+            }
+        };
+        $csv->write(['a a', 'bb']);
+        $csv->close();
+
+        // As in 2.1, write() reads $this->eol
+        $this->assertCsvFile('my-csv.csv', [
+            '"a a",bb',
         ], true);
     }
 

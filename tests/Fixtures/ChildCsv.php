@@ -33,6 +33,11 @@ class ChildCsv extends Csv
         return $this->getOption($name);
     }
 
+    public function readEolProperty(): string
+    {
+        return $this->eol;
+    }
+
     protected function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefault('currency', 'EUR');

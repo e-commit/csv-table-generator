@@ -24,7 +24,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     max_lines?: ?int,
  *     delimiter?: string,
  *     enclosure?: string,
- *     eol?: self::EOL_*,
+ *     eol?: Eol|self::EOL_*,
  *     escape?: string,
  *     add_utf8_bom?: bool,
  *     date_format?: string,
@@ -36,7 +36,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     max_lines: ?int,
  *     delimiter: string,
  *     enclosure: string,
- *     eol: self::EOL_*,
+ *     eol: Eol,
  *     escape: string,
  *     add_utf8_bom: bool,
  *     date_format: string,
@@ -46,7 +46,14 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  */
 class Csv
 {
+    /**
+     * @deprecated since 2.2, use Eol::Lf instead
+     */
     public const EOL_LF = 'LF';
+
+    /**
+     * @deprecated since 2.2, use Eol::CrLf instead
+     */
     public const EOL_CRLF = 'CR+LF';
 
     /**
@@ -72,6 +79,11 @@ class Csv
     protected ?int $maxLines;
     protected string $delimiter;
     protected string $enclosure;
+    /**
+     * "LF" or "CR+LF": value of the Eol enum.
+     *
+     * @legacy 2.x: a string and not an Eol, for the child classes that read or change it (Eol in 3.0)
+     */
     protected string $eol;
     protected string $escape;
     protected int $fileNumber = 0;
@@ -109,7 +121,7 @@ class Csv
             'max_lines' => null,
             'delimiter' => ',',
             'enclosure' => '"',
-            'eol' => self::EOL_LF,
+            'eol' => Eol::Lf,
             'escape' => '',
             'add_utf8_bom' => false,
             'date_format' => 'Y-m-d H:i:s',
@@ -126,7 +138,16 @@ class Csv
         );
         $resolver->setAllowedTypes('delimiter', 'string');
         $resolver->setAllowedTypes('enclosure', 'string');
-        $resolver->setAllowedValues('eol', [self::EOL_LF, self::EOL_CRLF]);
+        // @legacy 2.x: a value of the Eol enum ("LF" or "CR+LF", the values of the deprecated EOL_* constants)
+        $resolver->setAllowedValues('eol', static fn (mixed $value): bool => $value instanceof Eol || (\is_string($value) && null !== Eol::tryFrom($value)));
+        $resolver->setInfo('eol', \sprintf('It must be a case of the %s enum', Eol::class));
+        $resolver->setDeprecated(
+            'eol',
+            'e-commit/csv-table-generator',
+            '2.2',
+            static fn (\Symfony\Component\OptionsResolver\Options $options, Eol|string $value): string => \is_string($value) ? \sprintf('Passing "%s" to the "eol" option is deprecated, pass %s::%s instead.', $value, Eol::class, Eol::from($value)->name) : ''
+        );
+        $resolver->setNormalizer('eol', static fn (\Symfony\Component\OptionsResolver\Options $options, Eol|string $value): Eol => \is_string($value) ? Eol::from($value) : $value);
         $resolver->setAllowedTypes('escape', 'string');
         $resolver->setAllowedTypes('add_utf8_bom', 'bool');
         $resolver->setAllowedTypes('date_format', 'string');
@@ -171,7 +192,8 @@ class Csv
         }
         $this->delimiter = $options['delimiter'];
         $this->enclosure = $options['enclosure'];
-        $this->eol = $options['eol'];
+        // @legacy 2.x: the child classes read "LF" or "CR+LF" in $this->eol
+        $this->eol = $options['eol']->value;
         $this->escape = $options['escape'];
 
         $this->addUtf8Bom = $options['add_utf8_bom'];
@@ -245,8 +267,8 @@ class Csv
             $this->newFile();
         }
 
-        // Write
-        $eol = (self::EOL_CRLF === $this->eol) ? "\r\n" : "\n";
+        // Write (@legacy 2.x: $this->eol is used, because a child class can change it. Any other value means LF, as in 2.1)
+        $eol = (Eol::tryFrom($this->eol) ?? Eol::Lf)->characters();
         if (!\is_resource($this->handle)) {
             throw new LogicException(\sprintf('Handle does not exist. File %s', $this->filename));
         }

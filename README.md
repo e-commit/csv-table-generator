@@ -57,7 +57,8 @@ If the file already exists, it is overwritten.
   See [Split into several files](#split-into-several-files). **Default: `null`**
 * **delimiter** (string): Field delimiter (exactly one single-byte character, so `§` is not allowed). **Default: `,`**
 * **enclosure** (string): Field enclosure (exactly one single-byte character). **Default: `"`**
-* **eol** (string): EOL (End Of Line) characters: `Csv::EOL_LF` (`\n`) or `Csv::EOL_CRLF` (`\r\n`). **Default: `Csv::EOL_LF`**
+* **eol** (Eol): EOL (End Of Line): `Eol::Lf` (`\n`) or `Eol::CrLf` (`\r\n`), from `Ecommit\CsvTableGenerator\Eol`.
+  The values of the enum are `LF` and `CR+LF` (not the characters): they can be stored, in a database for example. **Default: `Eol::Lf`**
 * **escape** (string): Escape character (one single-byte character), or an empty string to disable it. With an empty
   string, the file complies with RFC 4180: an enclosure character is only escaped by doubling it.
   **Default: `''` (empty string)**.
