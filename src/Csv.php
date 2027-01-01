@@ -13,10 +13,10 @@ declare(strict_types=1);
 
 namespace Ecommit\CsvTableGenerator;
 
-use Ecommit\CsvTableGenerator\Exception\InvalidArgumentException;
 use Ecommit\CsvTableGenerator\Exception\LogicException;
 use Ecommit\CsvTableGenerator\Exception\RuntimeException;
-use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
+use Ecommit\CsvTableGenerator\Internal\CommonOptions;
+use Ecommit\CsvTableGenerator\Internal\LineFormatter;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
@@ -47,7 +47,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  *     ...
  * }
  */
-class Csv
+class Csv implements CsvWriterInterface
 {
     /**
      * @deprecated since 2.2, use Eol::Lf instead
@@ -58,12 +58,6 @@ class Csv
      * @deprecated since 2.2, use Eol::CrLf instead
      */
     public const EOL_CRLF = 'CR+LF';
-
-    /**
-     * Characters that start a formula in a spreadsheet (CSV injection) :
-     * =, +, -, @, tab, carriage return, line feed, NUL byte, and the full-width variants of =, +, - and @.
-     */
-    private const FORMULAS_START_PATTERN = '/^(?:[=+\-@\t\r\n\0]|\xEF\xBC[\x9D\x8B\x8D\xA0])/';
 
     /**
      * @var resource|closed-resource|false|null
@@ -106,9 +100,7 @@ class Csv
      */
     private array $pathnames = [];
 
-    private string $dateFormat;
-    private bool $escapeFormulas;
-    private bool $useHeaderKeys;
+    private LineFormatter $lineFormatter;
 
     /**
      * Constructor.
@@ -120,19 +112,8 @@ class Csv
     public function __construct(string $pathDir, string $filename, array $options = [])
     {
         $resolver = new OptionsResolver();
-        $resolver->setDefaults([
-            'header' => null,
-            'max_lines' => null,
-            'delimiter' => ',',
-            'enclosure' => '"',
-            'eol' => Eol::Lf,
-            'escape' => '',
-            'add_utf8_bom' => false,
-            'date_format' => 'Y-m-d H:i:s',
-            'escape_formulas' => false,
-            'use_header_keys' => false,
-        ]);
-        $resolver->setAllowedTypes('header', ['null', 'array']);
+        CommonOptions::configure($resolver);
+        $resolver->setDefault('max_lines', null);
         $resolver->setAllowedTypes('max_lines', ['null', 'int']);
         // @legacy 2.x: max_lines lower than 1
         $resolver->setDeprecated(
@@ -141,11 +122,8 @@ class Csv
             '2.2',
             static fn (\Symfony\Component\OptionsResolver\Options $options, ?int $value): string => (null !== $value && $value < 1) ? 'Passing a value lower than 1 to the "max_lines" option is deprecated, pass null for no limit.' : ''
         );
-        $resolver->setAllowedTypes('delimiter', 'string');
-        $resolver->setAllowedTypes('enclosure', 'string');
         // @legacy 2.x: a value of the Eol enum ("LF" or "CR+LF", the values of the deprecated EOL_* constants)
-        $resolver->setAllowedValues('eol', static fn (mixed $value): bool => $value instanceof Eol || (\is_string($value) && null !== Eol::tryFrom($value)));
-        $resolver->setInfo('eol', \sprintf('It must be a case of the %s enum', Eol::class));
+        $resolver->addAllowedValues('eol', static fn (mixed $value): bool => \is_string($value) && null !== Eol::tryFrom($value));
         $resolver->setDeprecated(
             'eol',
             'e-commit/csv-table-generator',
@@ -153,30 +131,11 @@ class Csv
             static fn (\Symfony\Component\OptionsResolver\Options $options, Eol|string $value): string => \is_string($value) ? \sprintf('Passing "%s" to the "eol" option is deprecated, pass %s::%s instead.', $value, Eol::class, Eol::from($value)->name) : ''
         );
         $resolver->setNormalizer('eol', static fn (\Symfony\Component\OptionsResolver\Options $options, Eol|string $value): Eol => \is_string($value) ? Eol::from($value) : $value);
-        $resolver->setAllowedTypes('escape', 'string');
-        $resolver->setAllowedTypes('add_utf8_bom', 'bool');
-        $resolver->setAllowedTypes('date_format', 'string');
-        $resolver->setAllowedTypes('escape_formulas', 'bool');
-        $resolver->setAllowedTypes('use_header_keys', 'bool');
-        // fputcsv() only accepts one byte (and an empty escape). $value[1] exists if there is more than one byte
-        // (mb_strlen() would count "§" as one character)
-        $resolver->setAllowedValues('delimiter', static fn (string $value): bool => '' !== $value && !isset($value[1]));
-        $resolver->setInfo('delimiter', 'It must be exactly one single-byte character');
-        $resolver->setAllowedValues('enclosure', static fn (string $value): bool => '' !== $value && !isset($value[1]));
-        $resolver->setInfo('enclosure', 'It must be exactly one single-byte character');
-        $resolver->setAllowedValues('escape', static fn (string $value): bool => !isset($value[1]));
-        $resolver->setInfo('escape', 'It must be an empty string or one single-byte character');
         $this->configureOptions($resolver);
         /** @var ResolvedOptions $options */
         $options = $resolver->resolve($options);
         $this->resolvedOptions = $options;
-        if ($options['escape_formulas'] && '' !== $options['escape']) {
-            // With an escape character, the value a\",=1+2 is written "a\",=1+2": a spreadsheet reads two cells (a\ and =1+2")
-            throw new InvalidOptionsException('The "escape_formulas" option requires an empty "escape" option: otherwise, a value can start a new cell in a spreadsheet and bypass the escaping.');
-        }
-        if ($options['use_header_keys'] && (null === $options['header'] || [] === $options['header'])) {
-            throw new InvalidOptionsException('The "use_header_keys" option requires a non-empty "header" option.');
-        }
+        CommonOptions::validate($options);
 
         // Test folder
         $realPath = realpath($pathDir);
@@ -206,9 +165,7 @@ class Csv
         $this->escape = $options['escape'];
 
         $this->addUtf8Bom = $options['add_utf8_bom'];
-        $this->dateFormat = $options['date_format'];
-        $this->escapeFormulas = $options['escape_formulas'];
-        $this->useHeaderKeys = $options['use_header_keys'];
+        $this->lineFormatter = new LineFormatter($options['date_format'], $options['escape_formulas'], $options['use_header_keys']);
 
         $this->open();
     }
@@ -273,9 +230,7 @@ class Csv
     public function write(array $data): void
     {
         // Before the new file: a refused line does not create a file
-        if ($this->useHeaderKeys) {
-            $data = $this->orderByHeaderKeys($data);
-        }
+        $values = $this->lineFormatter->format($data, $this->header);
 
         // New file (not after close(): the exception below must be thrown)
         if (null !== $this->maxLines && $this->maxLines == $this->lines && \is_resource($this->handle)) {
@@ -287,72 +242,13 @@ class Csv
         if (!\is_resource($this->handle)) {
             throw new LogicException(\sprintf('Handle does not exist. File %s', $this->filename));
         }
-        $result = fputcsv($this->handle, $this->convertValues($data), $this->delimiter, $this->enclosure, $this->escape, $eol);
+        $result = fputcsv($this->handle, $values, $this->delimiter, $this->enclosure, $this->escape, $eol);
         if (false === $result) {
             throw new RuntimeException(\sprintf('Error during the writing in %s file', $this->currentPathname));
         }
 
         ++$this->lines;
         ++$this->totalLines;
-    }
-
-    /**
-     * Orders the values like the keys of the header. A key missing from the line gives an empty cell.
-     *
-     * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
-     *
-     * @throws InvalidArgumentException If the line has a key that is not in the header
-     *
-     * @return list<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null>
-     */
-    private function orderByHeaderKeys(array $data): array
-    {
-        $header = $this->header ?? [];
-        $unknownKeys = array_keys(array_diff_key($data, $header));
-        if ([] !== $unknownKeys) {
-            throw new InvalidArgumentException(\sprintf('The line has keys that are not in the header: "%s". Keys of the header: "%s"', implode('", "', $unknownKeys), implode('", "', array_keys($header))));
-        }
-
-        $values = [];
-        foreach (array_keys($header) as $key) {
-            $values[] = $data[$key] ?? null;
-        }
-
-        return $values;
-    }
-
-    /**
-     * Converts the values that fputcsv() does not support (dates and enums), then escapes the formulas.
-     *
-     * @param array<scalar|\Stringable|\DateTimeInterface|\UnitEnum|null> $data
-     *
-     * @return array<scalar|\Stringable|null>
-     */
-    private function convertValues(array $data): array
-    {
-        return array_map(function (mixed $value): mixed {
-            $value = match (true) {
-                $value instanceof \DateTimeInterface => $value->format($this->dateFormat), // In the time zone of the date
-                $value instanceof \BackedEnum => $value->value,
-                $value instanceof \UnitEnum => $value->name,
-                default => $value,
-            };
-
-            // Numbers are not escaped: they cannot contain a formula
-            if ($this->escapeFormulas && (\is_string($value) || $value instanceof \Stringable)) {
-                return $this->escapeFormula((string) $value);
-            }
-
-            return $value;
-        }, $data);
-    }
-
-    /**
-     * Prevents CSV injection: a spreadsheet reads a value that begins with an apostrophe as text.
-     */
-    private function escapeFormula(string $value): string
-    {
-        return 1 === preg_match(self::FORMULAS_START_PATTERN, $value) ? "'".$value : $value;
     }
 
     public function getTotalLines(): int

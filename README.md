@@ -148,6 +148,46 @@ ID,Name,Email
 A key that is not in the header (a typo, for example) throws an `InvalidArgumentException`, and the line is not
 written. Without the option, the keys are ignored: the values are written in their order.
 
+## Write into a stream ##
+
+`CsvStream` writes a CSV into a stream instead of files: for example `php://output` to send it to the browser, or
+`php://temp` to attach it to an email. It takes the same options as `Csv`, except `max_lines` (no split), and the
+`eol` option only accepts the `Eol` enum.
+
+```php
+use Ecommit\CsvTableGenerator\CsvStream;
+
+header('Content-Type: text/csv; charset=UTF-8');
+header('Content-Disposition: attachment; filename="myfilename.csv"');
+
+$csv = new CsvStream(fopen('php://output', 'wb'), [
+    'header' => ['Column A', 'Column B'],
+]);
+$csv->write(['Hello', 'world']);
+```
+
+With the Symfony HttpFoundation component (used by Symfony and Laravel), write the lines inside the callback of a
+`StreamedResponse`:
+
+```php
+use Ecommit\CsvTableGenerator\CsvStream;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+$response = new StreamedResponse(function (): void {
+    $csv = new CsvStream(fopen('php://output', 'wb'), [
+        'header' => ['Column A', 'Column B'],
+    ]);
+    $csv->write(['Hello', 'world']);
+});
+$response->headers->set('Content-Type', 'text/csv; charset=UTF-8');
+$response->headers->set('Content-Disposition', 'attachment; filename="myfilename.csv"');
+```
+
+The stream belongs to the caller: `CsvStream` never closes it.
+
+`Csv` and `CsvStream` implement `Ecommit\CsvTableGenerator\CsvWriterInterface` (`write()` and `getTotalLines()`): a
+function can fill a CSV without knowing where it is written.
+
 ## Custom options ##
 
 A child class can add its own options in `configureOptions()`, and read their values with `getOption()`:
@@ -186,9 +226,10 @@ The exceptions of the library implement `Ecommit\CsvTableGenerator\Exception\Exc
 * `Ecommit\CsvTableGenerator\Exception\RuntimeException`: the folder does not exist or is not writable, or the opening
   of a file, the writing of the UTF-8 BOM or the writing of a line fails.
 * `Ecommit\CsvTableGenerator\Exception\LogicException`: a line is written after `close()`, a child class opens a file
-  while the current file is still open, or `getOption()` is called from `configureOptions()` or with an unknown option.
+  while the current file is still open, `getOption()` is called from `configureOptions()` or with an unknown option, or
+  the stream of `CsvStream` is closed before a line is written.
 * `Ecommit\CsvTableGenerator\Exception\InvalidArgumentException`: with the `use_header_keys` option, a line has a key
-  that is not in the header.
+  that is not in the header, or the stream given to `CsvStream` is not open or not opened for writing.
 
 Invalid options throw the exceptions of the Symfony OptionsResolver component (for example
 `Symfony\Component\OptionsResolver\Exception\InvalidOptionsException`).

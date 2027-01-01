@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Ecommit\CsvTableGenerator\Tests;
 
 use Ecommit\CsvTableGenerator\Csv;
+use Ecommit\CsvTableGenerator\CsvWriterInterface;
 use Ecommit\CsvTableGenerator\Eol;
 use Ecommit\CsvTableGenerator\Exception\ExceptionInterface;
 use Ecommit\CsvTableGenerator\Exception\InvalidArgumentException;
@@ -70,6 +71,11 @@ class CsvTest extends TestCase
         }
 
         rmdir($folder);
+    }
+
+    public function testCsvWriterInterface(): void
+    {
+        $this->assertInstanceOf(CsvWriterInterface::class, $this->createCsv());
     }
 
     public function testWithDefaultOption(): void
